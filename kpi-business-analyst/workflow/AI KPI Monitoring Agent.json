@@ -9,14 +9,14 @@
         -1520,
         -944
       ],
-      "id": "74636897-6ac3-478b-bd5a-612291556ab5",
+      "id": "##############",
       "name": "When clicking ‘Execute workflow’"
     },
     {
       "parameters": {
         "documentId": {
           "__rl": true,
-          "value": "1cpp3q3EV0BG9D_zt1-gFnu870taeQawhvT_165ufAFc",
+          "value": "#################",
           "mode": "list",
           "cachedResultName": "AI_KPI_Monitoring",
           "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1cpp3q3EV0BG9D_zt1-gFnu870taeQawhvT_165ufAFc/edit?usp=drivesdk"
@@ -26,7 +26,7 @@
           "value": "gid=0",
           "mode": "list",
           "cachedResultName": "Daily_Metrics",
-          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1cpp3q3EV0BG9D_zt1-gFnu870taeQawhvT_165ufAFc/edit#gid=0"
+          "cachedResultUrl": "https://docs.google.com"
         },
         "options": {}
       },
@@ -36,11 +36,11 @@
         -1088,
         -944
       ],
-      "id": "c899a498-7849-481d-a62f-7849d0e1b12f",
+      "id": "##########",
       "name": "Get row(s) in sheet",
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "wL95h15Q0yziFzSq",
+          "id": "##############",
           "name": "Google Sheets account 2"
         }
       }
@@ -59,7 +59,7 @@
         -560,
         -944
       ],
-      "id": "6f607844-9241-4749-93dd-5052906109ff",
+      "id": "#####################",
       "name": "AI Agent"
     },
     {
@@ -126,7 +126,7 @@
       "webhookId": "af4bbd84-7d86-499b-a46a-bd4a73903b3f",
       "credentials": {
         "telegramApi": {
-          "id": "PHhxmHSlTRVePQOp",
+          "id": "#####################",
           "name": "Telegram account 3"
         }
       }
@@ -144,12 +144,12 @@
         -400,
         -720
       ],
-      "id": "bbb723b4-c55b-4353-a12d-82dcfdd250b1",
+      "id": "########################",
       "name": "Telegram Trigger",
       "webhookId": "f270d6aa-d7b4-4970-ba26-2d48c84c44c2",
       "credentials": {
         "telegramApi": {
-          "id": "PHhxmHSlTRVePQOp",
+          "id": "#####################",
           "name": "Telegram account 3"
         }
       }
@@ -251,7 +251,7 @@
   "versionId": "19c9659a-b10a-4107-a497-34ec9ff7fd6b",
   "meta": {
     "templateCredsSetupCompleted": true,
-    "instanceId": "4acd99cd125edc8fae95b76efaaf58713fed735780971f06bd051d0bda30242c"
+    "instanceId": "##############################"
   },
   "nodeGroups": [],
   "id": "oHjM00niDMnsYj86",
