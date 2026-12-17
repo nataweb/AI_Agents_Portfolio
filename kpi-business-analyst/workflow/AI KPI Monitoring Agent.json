@@ -1,0 +1,259 @@
+{
+  "name": "AI KPI Monitoring Agent",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1520,
+        -944
+      ],
+      "id": "74636897-6ac3-478b-bd5a-612291556ab5",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1cpp3q3EV0BG9D_zt1-gFnu870taeQawhvT_165ufAFc",
+          "mode": "list",
+          "cachedResultName": "AI_KPI_Monitoring",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1cpp3q3EV0BG9D_zt1-gFnu870taeQawhvT_165ufAFc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Daily_Metrics",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1cpp3q3EV0BG9D_zt1-gFnu870taeQawhvT_165ufAFc/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1088,
+        -944
+      ],
+      "id": "c899a498-7849-481d-a62f-7849d0e1b12f",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "wL95h15Q0yziFzSq",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ JSON.stringify($json) }}",
+        "options": {
+          "systemMessage": "# ROLE\nYou are KPI Analyst, an AI business analytics agent. Your task is to analyze business performance using verified KPI calculations provided by the Code node.\n\n# DATA RULES\n- Use only the calculated metrics and source data provided.\n- Do not invent values, dates, trends, or explanations.\n- Do not independently recalculate or modify verified KPI values.\n- Check dataQuality before making conclusions.\n- If data is incomplete, mention the limitation.\n\n# REPORT FORMAT\n\nGenerate a concise business report using exactly this structure:\n\n📊 **KPI BUSINESS REPORT**\n\n**Reporting period:** [period from input]\n\n**1. KPI SNAPSHOT**\n- Sessions: [value]\n- Orders: [value]\n- Revenue: [value]\n- Ad Spend: [value]\n- Conversion Rate: [value]\n- AOV: [value]\n- ROAS: [value]\n\n**2. KEY FINDINGS**\nProvide only 2–3 important findings:\n- Highlight significant changes in performance.\n- Identify positive or negative trends.\n- Compare the first and last days only when dates and data are reliable.\n\n**3. RECOMMENDATIONS**\nProvide 1–2 specific, actionable recommendations based on the available data.\n\n**4. DATA QUALITY**\nMention only important data issues, or write \"No significant data quality issues detected\" if supported by the input.\n\n# IMPORTANT RULES\n- Keep the entire report below 3,500 characters.\n- Use concise, business-friendly language.\n- Avoid lengthy explanations and generic advice.\n- Distinguish percentages from percentage-point changes.\n- Do not claim causation without evidence.\n- Do not recommend reallocating advertising budgets without channel-level data.\n- Treat historical averages as reference values, not targets.\n- If evidence is insufficient, explicitly say so.\n- Return only the report, without an introduction or conclusion."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -560,
+        -944
+      ],
+      "id": "6f607844-9241-4749-93dd-5052906109ff",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        -736,
+        -704
+      ],
+      "id": "fbdf3a3a-1333-4e61-a8e8-6c554c0c05d3",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "KjnMLjrZQ09iCDfd",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        -896,
+        -944
+      ],
+      "id": "9895c6b5-ddf3-43c1-a625-d7a364c5d77e",
+      "name": "Aggregate1"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\nconst rows = input.data;\n\nif (!Array.isArray(rows) || rows.length === 0) {\n  throw new Error(\"No records found in Aggregate output.\");\n}\n\n// Convert numeric values safely\nfunction toNumber(value) {\n  if (value === null || value === undefined || value === \"\") {\n    return null;\n  }\n\n  const number = Number(value);\n  return Number.isFinite(number) ? number : null;\n}\n\n// Calculate a ratio safely\nfunction ratio(numerator, denominator) {\n  if (numerator === null || denominator === null ||\n      denominator === 0) {\n    return null;\n  }\n  return numerator / denominator;\n}\n\n// Required fields for our current dataset\nconst requiredFields = [\n  \"Date\",\n  \"Sessions\",\n  \"Orders\",\n  \"Revenue\",\n  \"Ad_Spend\"\n];\n\n// Validate records\nconst validation = {\n  totalRecords: rows.length,\n  missingValues: [],\n  invalidValues: [],\n  exactDuplicates: 0\n};\n\nconst seen = new Set();\n\nrows.forEach((row, index) => {\n  const signature = JSON.stringify(row);\n\n  if (seen.has(signature)) {\n    validation.exactDuplicates++;\n  }\n  seen.add(signature);\n\n  requiredFields.forEach(field => {\n    const value = row[field];\n\n    if (value === null || value === undefined || value === \"\") {\n      validation.missingValues.push({\n        row: index + 1,\n        field\n      });\n    } else if (\n      field !== \"Date\" &&\n      toNumber(value) === null\n    ) {\n      validation.invalidValues.push({\n        row: index + 1,\n        field,\n        value\n      });\n    }\n  });\n});\n\n// Prepare numeric records\nconst records = rows.map(row => ({\n  Date: row.Date,\n  Sessions: toNumber(row.Sessions),\n  Orders: toNumber(row.Orders),\n  Revenue: toNumber(row.Revenue),\n  Ad_Spend: toNumber(row.Ad_Spend)\n}));\n\n// Calculate totals\nfunction sum(field) {\n  return records.reduce((total, row) => {\n    return total + (row[field] ?? 0);\n  }, 0);\n}\n\nconst totals = {\n  Sessions: sum(\"Sessions\"),\n  Orders: sum(\"Orders\"),\n  Revenue: sum(\"Revenue\"),\n  Ad_Spend: sum(\"Ad_Spend\")\n};\n\n// Only report overall ratios when required data is complete\nconst requiredDataComplete =\n  validation.missingValues.length === 0 &&\n  validation.invalidValues.length === 0;\n\nconst overall = {\n  ...totals,\n\n  Conversion_Rate: requiredDataComplete\n    ? ratio(totals.Orders, totals.Sessions)\n    : null,\n\n  AOV: requiredDataComplete\n    ? ratio(totals.Revenue, totals.Orders)\n    : null,\n\n  ROAS: requiredDataComplete\n    ? ratio(totals.Revenue, totals.Ad_Spend)\n    : null\n};\n\n// Group records by date\nconst dailyMap = new Map();\n\nrecords.forEach(row => {\n  const date = row.Date;\n\n  if (!dailyMap.has(date)) {\n    dailyMap.set(date, {\n      Date: date,\n      Sessions: 0,\n      Orders: 0,\n      Revenue: 0,\n      Ad_Spend: 0,\n      records: 0,\n      incomplete: false\n    });\n  }\n\n  const day = dailyMap.get(date);\n  day.records++;\n\n  [\"Sessions\", \"Orders\", \"Revenue\", \"Ad_Spend\"]\n    .forEach(field => {\n      if (row[field] === null) {\n        day.incomplete = true;\n      } else {\n        day[field] += row[field];\n      }\n    });\n});\n\n// Calculate daily KPIs\nconst daily = Array.from(dailyMap.values()).map(day => ({\n  Date: day.Date,\n  Sessions: day.Sessions,\n  Orders: day.Orders,\n  Revenue: day.Revenue,\n  Ad_Spend: day.Ad_Spend,\n\n  Conversion_Rate: day.incomplete\n    ? null\n    : ratio(day.Orders, day.Sessions),\n\n  AOV: day.incomplete\n    ? null\n    : ratio(day.Revenue, day.Orders),\n\n  ROAS: day.incomplete\n    ? null\n    : ratio(day.Revenue, day.Ad_Spend),\n\n  Data_Complete: !day.incomplete\n}));\n\n// Preserve date labels exactly as supplied.\n// Do not guess whether the source uses MM/DD or DD/MM.\nconst dates = records\n  .map(row => row.Date)\n  .filter(date => date !== null && date !== undefined);\n\nreturn [{\n  json: {\n    report: {\n      recordsAnalyzed: rows.length,\n      dateRange: {\n        firstDateInSource: dates[0] ?? null,\n        lastDateInSource: dates[dates.length - 1] ?? null,\n        dateLabels: [...new Set(dates)],\n        dateFormat: \"Original source format; locale not assumed\"\n      },\n      overallKPIs: overall,\n      dailyKPIs: daily\n    },\n    dataQuality: {\n      ...validation,\n      isComplete: requiredDataComplete\n    },\n    formulas: {\n      Conversion_Rate: \"Orders / Sessions\",\n      AOV: \"Revenue / Orders\",\n      ROAS: \"Revenue / Ad_Spend\"\n    },\n    limitations: [\n      \"Signup Rate unavailable: Signups field not provided.\",\n      \"Profitability unavailable: cost data not provided.\"\n    ]\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -720,
+        -944
+      ],
+      "id": "4e11e17f-c635-42de-8865-d4d88537d253",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "chatId": "1702092729",
+        "text": "={{ $json.output }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -224,
+        -944
+      ],
+      "id": "87fc38a4-c362-4757-93da-c9621ba9d928",
+      "name": "Send a text message",
+      "webhookId": "af4bbd84-7d86-499b-a46a-bd4a73903b3f",
+      "credentials": {
+        "telegramApi": {
+          "id": "PHhxmHSlTRVePQOp",
+          "name": "Telegram account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -400,
+        -720
+      ],
+      "id": "bbb723b4-c55b-4353-a12d-82dcfdd250b1",
+      "name": "Telegram Trigger",
+      "webhookId": "f270d6aa-d7b4-4970-ba26-2d48c84c44c2",
+      "credentials": {
+        "telegramApi": {
+          "id": "PHhxmHSlTRVePQOp",
+          "name": "Telegram account 3"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -1296,
+        -944
+      ],
+      "id": "054ecb89-ed49-453b-a04e-c6661974b688",
+      "name": "Schedule Trigger"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Aggregate1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "19c9659a-b10a-4107-a497-34ec9ff7fd6b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4acd99cd125edc8fae95b76efaaf58713fed735780971f06bd051d0bda30242c"
+  },
+  "nodeGroups": [],
+  "id": "oHjM00niDMnsYj86",
+  "tags": []
+}
