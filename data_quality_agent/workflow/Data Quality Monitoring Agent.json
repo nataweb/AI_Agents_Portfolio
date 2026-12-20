@@ -40,7 +40,7 @@
       ],
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "wL95h15Q0yziFzSq",
+          "id": "############",
           "name": "Google Sheets account 2"
         }
       }
@@ -67,7 +67,7 @@
           "systemMessage": "### HTML Email Output Requirements\n\nReturn the complete data quality report as valid HTML.\n\nDesign requirements:\n- Use a clean, professional business-report layout.\n- Use inline CSS styles only. Do not use external stylesheets or JavaScript.\n- Use a white background and a professional blue color palette.\n- Display the report title at the top: \"Data Quality Report\".\n- Show the following metrics in separate visual cards:\n  - Total records\n  - Total issues\n  - Quality score\n  - Quality status\n- Highlight the quality score:\n  - Green for Good (90–100%)\n  - Orange for Needs Attention (70–89%)\n  - Red for Critical (below 70%)\n- Include a table showing problem categories, number of issues and typical causes.\n- Include a detailed table of detected issues and recommended fixes.\n- Include a section with prioritized corrective actions.\n- Use readable fonts, spacing, borders and table headers.\n- Do not invent data or recommendations unsupported by the validation results.\n- Do not use Markdown formatting.\n- Do not wrap the HTML in Markdown code fences.\n- Return only valid HTML, starting with <!DOCTYPE html>.\n\nThe report must be suitable for viewing in Gmail on desktop and mobile."
         }
       },
-      "id": "9dfe8ef1-27bd-42e9-8362-b34f54d6ab7b",
+      "id": "#################",
       "name": "AI Agent",
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 3.1,
@@ -91,7 +91,7 @@
       ],
       "credentials": {
         "groqApi": {
-          "id": "tRYhJACGnXxRqbjR",
+          "id": "###########",
           "name": "Groq account 2"
         }
       }
@@ -114,7 +114,7 @@
       "webhookId": "ca835dfd-5061-47e6-8069-45498dbbb20e",
       "credentials": {
         "gmailOAuth2": {
-          "id": "8F7IAr8RLBLqzVC5",
+          "id": "##########",
           "name": "Gmail account"
         }
       }
