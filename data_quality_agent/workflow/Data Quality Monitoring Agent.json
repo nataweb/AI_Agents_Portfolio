@@ -1,0 +1,251 @@
+{
+  "name": "Data Quality Monitoring Agent",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "0397c6cf-2527-424c-ac7c-0de79641991a",
+      "name": "When clicking ‘Execute workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -624,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1oxu0pCvaXaFoO-hNOmHAtaAnXtOWeYPzV1FaHmzBj98",
+          "mode": "list",
+          "cachedResultName": "Data_Quality_Test_Data",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1oxu0pCvaXaFoO-hNOmHAtaAnXtOWeYPzV1FaHmzBj98/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "customers",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1oxu0pCvaXaFoO-hNOmHAtaAnXtOWeYPzV1FaHmzBj98/edit#gid=0"
+        },
+        "options": {}
+      },
+      "id": "e3f257ca-bf01-447b-8bec-3efbb1cd2d65",
+      "name": "Get row(s) in sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -368,
+        -80
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "wL95h15Q0yziFzSq",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "\n# DATA QUALITY AGENT\n# No external or standard library imports required\n\nrows = _items\n\nissues = []\nseen_ids = []\n\nsummary = {\n    \"missing_values\": 0,\n    \"duplicates\": 0,\n    \"invalid_emails\": 0,\n    \"invalid_dates\": 0,\n    \"inconsistent_countries\": 0\n}\n\n# Normalize column names\ndef normalize_header(header):\n    return str(header).lower().replace(\"_\", \"\").replace(\" \", \"\")\n\naliases = {\n    \"customer_id\": [\"customerid\", \"id\"],\n    \"name\": [\"name\", \"customername\"],\n    \"email\": [\"email\", \"customeremail\"],\n    \"country\": [\"country\", \"customercountry\"],\n    \"registration_date\": [\"registrationdate\", \"date\"]\n}\n\ndef get_value(row, field):\n    normalized = {}\n\n    for key, value in row.items():\n        normalized[normalize_header(key)] = value\n\n    for alias in aliases[field]:\n        if alias in normalized:\n            return normalized[alias]\n\n    return None\n\ndef is_empty(value):\n    return value is None or str(value).strip() == \"\"\n\n# Validate email without regex\ndef is_valid_email(email):\n    email = str(email).strip()\n\n    if email.count(\"@\") != 1:\n        return False\n\n    parts = email.split(\"@\")\n    local = parts[0]\n    domain = parts[1]\n\n    if not local or not domain:\n        return False\n\n    if \".\" not in domain:\n        return False\n\n    if domain.startswith(\".\") or domain.endswith(\".\"):\n        return False\n\n    return True\n\n# Validate date without datetime\ndef is_valid_date(value):\n    parts = str(value).strip().split(\"-\")\n\n    if len(parts) != 3:\n        return False\n\n    try:\n        year = int(parts[0])\n        month = int(parts[1])\n        day = int(parts[2])\n    except:\n        return False\n\n    if month < 1 or month > 12:\n        return False\n\n    days_in_month = [\n        31, 28, 31, 30, 31, 30,\n        31, 31, 30, 31, 30, 31\n    ]\n\n    leap_year = (\n        year % 400 == 0 or\n        (year % 4 == 0 and year % 100 != 0)\n    )\n\n    if leap_year:\n        days_in_month[1] = 29\n\n    return day >= 1 and day <= days_in_month[month - 1]\n\n# Process records\nfor index, item in enumerate(rows):\n\n    if item is None:\n        continue\n\n    row = item[\"json\"]\n    row_number = index + 2\n\n    values = {}\n\n    for field in aliases:\n        values[field] = get_value(row, field)\n\n    # Missing values\n    for field, value in values.items():\n\n        if is_empty(value):\n            summary[\"missing_values\"] += 1\n\n            issues.append({\n                \"row\": row_number,\n                \"field\": field,\n                \"type\": \"Missing Value\"\n            })\n\n    # Duplicate IDs\n    customer_id = values[\"customer_id\"]\n\n    if not is_empty(customer_id):\n\n        customer_id = str(customer_id).strip()\n\n        if customer_id in seen_ids:\n            summary[\"duplicates\"] += 1\n\n            issues.append({\n                \"row\": row_number,\n                \"field\": \"customer_id\",\n                \"type\": \"Duplicate ID\",\n                \"value\": customer_id\n            })\n\n        seen_ids.append(customer_id)\n\n    # Invalid emails\n    email = values[\"email\"]\n\n    if not is_empty(email) and not is_valid_email(email):\n        summary[\"invalid_emails\"] += 1\n\n        issues.append({\n            \"row\": row_number,\n            \"field\": \"email\",\n            \"type\": \"Invalid Email\",\n            \"value\": email\n        })\n\n    # Invalid dates\n    date_value = values[\"registration_date\"]\n\n    if not is_valid_date(date_value):\n        summary[\"invalid_dates\"] += 1\n\n        issues.append({\n            \"row\": row_number,\n            \"field\": \"registration_date\",\n            \"type\": \"Invalid Date\",\n            \"value\": date_value\n        })\n\n    # Inconsistent country names\n    country = values[\"country\"]\n\n    if not is_empty(country):\n\n        country_text = str(country).strip()\n\n        if country_text.lower() in [\n            \"usa\", \"us\", \"united states\"\n        ] and country_text != \"United States\":\n\n            summary[\"inconsistent_countries\"] += 1\n\n            issues.append({\n                \"row\": row_number,\n                \"field\": \"country\",\n                \"type\": \"Inconsistent Country Format\",\n                \"value\": country_text,\n                \"suggested_value\": \"United States\"\n            })\n\n# Calculate quality score\ntotal_records = len(rows)\ntotal_checks = total_records * 5\ntotal_issues = len(issues)\n\nquality_score = (\n    round((1 - total_issues / total_checks) * 100)\n    if total_checks > 0 else 0\n)\n\nif quality_score >= 90:\n    quality_status = \"Good\"\nelif quality_score >= 70:\n    quality_status = \"Needs Attention\"\nelse:\n    quality_status = \"Critical\"\n\n# Final report\nreport = {\n    \"total_records\": total_records,\n    \"total_issues\": total_issues,\n    \"quality_score\": quality_score,\n    \"quality_status\": quality_status,\n    \"summary\": summary,\n    \"issues\": issues\n}\n\nreturn [{\"json\": report}]\n"
+      },
+      "id": "b9e71317-aca2-4de0-a2e8-ddafca949e91",
+      "name": "Data Quality Validation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -176,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Data quality report for the customers sheet:\n{{ JSON.stringify($json) }}\n\nWrite a concise summary: overall quality score and status, the main problems by category, and concrete recommended fixes (include row numbers).",
+        "options": {
+          "systemMessage": "### HTML Email Output Requirements\n\nReturn the complete data quality report as valid HTML.\n\nDesign requirements:\n- Use a clean, professional business-report layout.\n- Use inline CSS styles only. Do not use external stylesheets or JavaScript.\n- Use a white background and a professional blue color palette.\n- Display the report title at the top: \"Data Quality Report\".\n- Show the following metrics in separate visual cards:\n  - Total records\n  - Total issues\n  - Quality score\n  - Quality status\n- Highlight the quality score:\n  - Green for Good (90–100%)\n  - Orange for Needs Attention (70–89%)\n  - Red for Critical (below 70%)\n- Include a table showing problem categories, number of issues and typical causes.\n- Include a detailed table of detected issues and recommended fixes.\n- Include a section with prioritized corrective actions.\n- Use readable fonts, spacing, borders and table headers.\n- Do not invent data or recommendations unsupported by the validation results.\n- Do not use Markdown formatting.\n- Do not wrap the HTML in Markdown code fences.\n- Return only valid HTML, starting with <!DOCTYPE html>.\n\nThe report must be suitable for viewing in Gmail on desktop and mobile."
+        }
+      },
+      "id": "9dfe8ef1-27bd-42e9-8362-b34f54d6ab7b",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        0,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {}
+      },
+      "id": "52139dc6-2961-4d63-b721-62721fee4619",
+      "name": "Groq Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        -144,
+        128
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "tRYhJACGnXxRqbjR",
+          "name": "Groq account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "webmasternatalia777@gmail.com",
+        "subject": "=Data Quality Report – {{$now}}",
+        "message": "={{ $json.output }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.3,
+      "position": [
+        512,
+        -64
+      ],
+      "id": "0123feb2-9a42-40c7-8999-d38f9fcd2c70",
+      "name": "Send a message",
+      "webhookId": "ca835dfd-5061-47e6-8069-45498dbbb20e",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "8F7IAr8RLBLqzVC5",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst items = $input.all();\n\nreturn items.map(item => {\n  const markdown = item.json.output || \"\";\n\n  // Escape HTML characters\n  const escapeHtml = (text) =>\n    text.replace(/&/g, \"&amp;\")\n        .replace(/</g, \"&lt;\")\n        .replace(/>/g, \"&gt;\");\n\n  // Convert Markdown tables\n  function convertTable(lines) {\n    const rows = lines\n      .filter(line => !/^\\|[\\s\\-:|]+\\|$/.test(line.trim()))\n      .map(line => line.split(\"|\")\n        .slice(1, -1)\n        .map(cell => cell.trim()));\n\n    if (!rows.length) return \"\";\n\n    let html = '<table style=\"width:100%;border-collapse:collapse;margin:16px 0;font-size:14px;\">';\n\n    rows.forEach((row, index) => {\n      html += \"<tr>\";\n\n      row.forEach(cell => {\n        const tag = index === 0 ? \"th\" : \"td\";\n        const style = index === 0\n          ? \"background:#163B65;color:#ffffff;padding:12px;text-align:left;\"\n          : \"border:1px solid #e5e7eb;padding:10px;\";\n\n        html += `<${tag} style=\"${style}\">${escapeHtml(cell)}</${tag}>`;\n      });\n\n      html += \"</tr>\";\n    });\n\n    return html + \"</table>\";\n  }\n\n  let lines = markdown.split(\"\\n\");\n  let html = \"\";\n  let inList = false;\n\n  for (let i = 0; i < lines.length; i++) {\n    const line = lines[i].trim();\n\n    if (!line) {\n      if (inList) {\n        html += \"</ul>\";\n        inList = false;\n      }\n      continue;\n    }\n\n    if (line.startsWith(\"|\")) {\n      if (inList) {\n        html += \"</ul>\";\n        inList = false;\n      }\n\n      const tableLines = [];\n      while (i < lines.length && lines[i].trim().startsWith(\"|\")) {\n        tableLines.push(lines[i].trim());\n        i++;\n      }\n      i--;\n\n      html += convertTable(tableLines);\n      continue;\n    }\n\n    if (line.startsWith(\"- \") || line.startsWith(\"* \")) {\n      if (!inList) {\n        html += '<ul style=\"padding-left:22px;\">';\n        inList = true;\n      }\n      html += `<li style=\"margin:8px 0;\">${escapeHtml(line.slice(2))}</li>`;\n      continue;\n    }\n\n    if (inList) {\n      html += \"</ul>\";\n      inList = false;\n    }\n\n    if (line.startsWith(\"### \")) {\n      html += `<h3 style=\"color:#163B65;\">${escapeHtml(line.slice(4))}</h3>`;\n    } else if (line.startsWith(\"## \")) {\n      html += `<h2 style=\"color:#163B65;\">${escapeHtml(line.slice(3))}</h2>`;\n    } else if (line.startsWith(\"# \")) {\n      html += `<h1 style=\"color:#163B65;\">${escapeHtml(line.slice(2))}</h1>`;\n    } else if (line === \"---\") {\n      html += '<hr style=\"border:0;border-top:1px solid #e5e7eb;margin:20px 0;\">';\n    } else {\n      const formatted = escapeHtml(line)\n        .replace(/\\*\\*(.*?)\\*\\*/g, \"<strong>$1</strong>\")\n        .replace(/`(.*?)`/g, \"<code>$1</code>\");\n\n      html += `<p style=\"line-height:1.6;margin:8px 0;\">${formatted}</p>`;\n    }\n  }\n\n  if (inList) html += \"</ul>\";\n\n  const emailHtml = `\n  <!DOCTYPE html>\n  <html>\n  <body style=\"margin:0;padding:24px;background:#f3f4f6;font-family:Arial,sans-serif;color:#333;\">\n    <div style=\"max-width:700px;margin:auto;background:#ffffff;padding:28px;border-radius:10px;\">\n      <div style=\"background:#163B65;color:white;padding:20px;border-radius:8px;\">\n        <h1 style=\"margin:0;font-size:24px;\">Data Quality Report</h1>\n        <p style=\"margin:8px 0 0;\">Automated Data Quality Analysis</p>\n      </div>\n      <div style=\"padding-top:20px;\">${html}</div>\n      <hr style=\"border:0;border-top:1px solid #e5e7eb;margin-top:25px;\">\n      <p style=\"font-size:12px;color:#888;text-align:center;\">\n        Generated by Data Quality Agent\n      </p>\n    </div>\n  </body>\n  </html>`;\n\n  return {\n    json: {\n      ...item.json,\n      emailHtml\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        304,
+        -64
+      ],
+      "id": "80ec9146-d2ec-4ebb-9cfd-56b4a77dafef",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 18
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -640,
+        16
+      ],
+      "id": "b57dc118-d26f-43c6-b1fb-5d9d9a34c066",
+      "name": "Schedule Trigger"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Data Quality Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Quality Validation": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "2f210b3a-e85f-4cb9-b0d4-a219b123341d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4acd99cd125edc8fae95b76efaaf58713fed735780971f06bd051d0bda30242c"
+  },
+  "nodeGroups": [],
+  "id": "cINNC1GOuIhBPgZk",
+  "tags": []
+}
