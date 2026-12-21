@@ -59,7 +59,7 @@
       "name": "Get row(s) in sheet",
       "credentials": {
         "googleSheetsOAuth2Api": {
-          "id": "wL95h15Q0yziFzSq",
+          "id": "####################",
           "name": "Google Sheets account 2"
         }
       }
@@ -110,7 +110,7 @@
       "name": "Groq Chat Model",
       "credentials": {
         "groqApi": {
-          "id": "tRYhJACGnXxRqbjR",
+          "id": "t##########",
           "name": "Groq account 2"
         }
       }
@@ -133,7 +133,7 @@
       "webhookId": "1f00537a-887d-4b8c-8826-4b36d659dd3d",
       "credentials": {
         "gmailOAuth2": {
-          "id": "8F7IAr8RLBLqzVC5",
+          "id": "####################",
           "name": "Gmail account"
         }
       }
