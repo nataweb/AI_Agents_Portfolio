@@ -1,0 +1,224 @@
+{
+  "name": "Sales  Analysis Agent",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -688,
+        -416
+      ],
+      "id": "4a030554-414d-45cd-a5b7-8c658b6bc205",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 18
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -672,
+        -192
+      ],
+      "id": "7038c6f4-f751-4d19-b915-15838865c9ab",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1MOpVAe8qOZtU9uTcvliiuBOUjWcuqP3tb5GzWZQ517Y",
+          "mode": "list",
+          "cachedResultName": "US_Regional_Sales",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1MOpVAe8qOZtU9uTcvliiuBOUjWcuqP3tb5GzWZQ517Y/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 713671205,
+          "mode": "list",
+          "cachedResultName": "Sales Orders Sheet",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1MOpVAe8qOZtU9uTcvliiuBOUjWcuqP3tb5GzWZQ517Y/edit#gid=713671205"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -400,
+        -336
+      ],
+      "id": "a5cb298d-4f54-4569-a7df-7953331d40db",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "wL95h15Q0yziFzSq",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "language": "pythonNative",
+        "pythonCode": "\n# ==========================================\n# SALES ANALYSIS AGENT\n# Stage 3: Sales Data Analysis\n# ==========================================\n\n# ---------- HELPER FUNCTIONS ----------\n\ndef to_number(value):\n    if isinstance(value, (int, float)):\n        return float(value)\n\n    value = str(value).strip()\n    value = value.replace(\" \", \"\").replace(\"\\u00a0\", \"\")\n    value = value.replace(\",\", \".\")\n\n    return float(value)\n\n\ndef parse_date(value):\n    value = str(value).strip()[:10]\n\n    if \"-\" in value:\n        parts = value.split(\"-\")\n        year, month, day = int(parts[0]), int(parts[1]), int(parts[2])\n    else:\n        parts = value.split(\"/\")\n        month, day, year = int(parts[0]), int(parts[1]), int(parts[2])\n\n    return (year, month, day)\n\n\ndef date_ordinal(date):\n    year, month, day = date\n\n    a = (14 - month) // 12\n    y = year + 4800 - a\n    m = month + 12 * a - 3\n\n    return (\n        day\n        + (153 * m + 2) // 5\n        + 365 * y\n        + y // 4\n        - y // 100\n        + y // 400\n        - 32045\n    )\n\n\ndef date_label(date):\n    return \"{:04d}-{:02d}-{:02d}\".format(\n        date[0], date[1], date[2]\n    )\n\n\n# ---------- READ INPUT DATA ----------\n\nrows = [item[\"json\"] for item in _items]\n\nif not rows:\n    raise ValueError(\"No sales records received.\")\n\nsales = []\ninvalid_rows = 0\n\nfor row in rows:\n    try:\n        quantity = to_number(row[\"Order Quantity\"])\n        discount = to_number(row[\"Discount Applied\"])\n        price = to_number(row[\"Unit Price\"])\n        cost = to_number(row[\"Unit Cost\"])\n\n        order_date = parse_date(row[\"OrderDate\"])\n\n        gross_sales = quantity * price\n        discount_amount = gross_sales * discount\n        revenue = gross_sales - discount_amount\n        total_cost = quantity * cost\n        profit = revenue - total_cost\n\n        sales.append({\n            \"order\": str(row[\"OrderNumber\"]),\n            \"date\": order_date,\n            \"ordinal\": date_ordinal(order_date),\n            \"product\": str(row[\"_ProductID\"]),\n            \"channel\": str(row[\"Sales Channel\"]),\n            \"quantity\": quantity,\n            \"discount\": discount,\n            \"gross_sales\": gross_sales,\n            \"revenue\": revenue,\n            \"cost\": total_cost,\n            \"profit\": profit\n        })\n\n    except (ValueError, TypeError, KeyError):\n        invalid_rows += 1\n\n\nif not sales:\n    raise ValueError(\"No valid sales records found.\")\n\n\n# ---------- OVERALL SALES METRICS ----------\n\ntotal_revenue = sum(x[\"revenue\"] for x in sales)\ntotal_cost = sum(x[\"cost\"] for x in sales)\ntotal_profit = sum(x[\"profit\"] for x in sales)\ngross_sales = sum(x[\"gross_sales\"] for x in sales)\n\ntotal_orders = len(set(x[\"order\"] for x in sales))\nunits_sold = sum(x[\"quantity\"] for x in sales)\n\nprofit_margin = (\n    total_profit / total_revenue * 100\n    if total_revenue else 0\n)\n\naverage_order_value = (\n    total_revenue / total_orders\n    if total_orders else 0\n)\n\naverage_discount = (\n    (gross_sales - total_revenue) / gross_sales * 100\n    if gross_sales else 0\n)\n\n\n# ---------- PRODUCT ANALYSIS ----------\n\nproducts = {}\n\nfor x in sales:\n    product = x[\"product\"]\n\n    if product not in products:\n        products[product] = {\n            \"product_id\": product,\n            \"units_sold\": 0,\n            \"revenue\": 0,\n            \"profit\": 0\n        }\n\n    products[product][\"units_sold\"] += x[\"quantity\"]\n    products[product][\"revenue\"] += x[\"revenue\"]\n    products[product][\"profit\"] += x[\"profit\"]\n\n\nproduct_list = list(products.values())\n\ntop_products = sorted(\n    product_list,\n    key=lambda x: x[\"units_sold\"],\n    reverse=True\n)[:5]\n\n\n# ---------- SALES CHANNEL ANALYSIS ----------\n\nchannels = {}\n\nfor x in sales:\n    channel = x[\"channel\"]\n\n    if channel not in channels:\n        channels[channel] = {\n            \"sales_channel\": channel,\n            \"revenue\": 0,\n            \"orders\": set(),\n            \"units_sold\": 0,\n            \"profit\": 0\n        }\n\n    channels[channel][\"revenue\"] += x[\"revenue\"]\n    channels[channel][\"orders\"].add(x[\"order\"])\n    channels[channel][\"units_sold\"] += x[\"quantity\"]\n    channels[channel][\"profit\"] += x[\"profit\"]\n\n\nchannel_report = []\n\nfor channel in channels.values():\n    channel_report.append({\n        \"sales_channel\": channel[\"sales_channel\"],\n        \"revenue\": round(channel[\"revenue\"], 2),\n        \"orders\": len(channel[\"orders\"]),\n        \"units_sold\": channel[\"units_sold\"],\n        \"profit\": round(channel[\"profit\"], 2)\n    })\n\n\n# ---------- WEEKLY COMPARISON ----------\n\nlatest_ordinal = max(x[\"ordinal\"] for x in sales)\n\n# Monday = 0, Sunday = 6\nweekday = latest_ordinal % 7\n\ncurrent_week_end = (\n    latest_ordinal\n    if weekday == 6\n    else latest_ordinal - weekday - 1\n)\n\ncurrent_week_start = current_week_end - 6\n\nprevious_week_end = current_week_start - 1\nprevious_week_start = previous_week_end - 6\n\n\ndef weekly_metrics(start, end):\n\n    week_rows = [\n        x for x in sales\n        if start <= x[\"ordinal\"] <= end\n    ]\n\n    revenue = sum(x[\"revenue\"] for x in week_rows)\n    profit = sum(x[\"profit\"] for x in week_rows)\n    orders = len(set(x[\"order\"] for x in week_rows))\n    units = sum(x[\"quantity\"] for x in week_rows)\n\n    return {\n        \"revenue\": revenue,\n        \"profit\": profit,\n        \"orders\": orders,\n        \"units_sold\": units\n    }\n\n\ncurrent_week = weekly_metrics(\n    current_week_start, current_week_end\n)\n\nprevious_week = weekly_metrics(\n    previous_week_start, previous_week_end\n)\n\n\ndef growth(current, previous):\n    if previous == 0:\n        return None\n\n    return round(\n        (current - previous) / previous * 100, 2\n    )\n\n\nrevenue_growth = growth(\n    current_week[\"revenue\"],\n    previous_week[\"revenue\"]\n)\n\nprofit_growth = growth(\n    current_week[\"profit\"],\n    previous_week[\"profit\"]\n)\n\norders_growth = growth(\n    current_week[\"orders\"],\n    previous_week[\"orders\"]\n)\n\n\n# ---------- DECLINING PRODUCTS ----------\n\ncurrent_products = {}\nprevious_products = {}\n\nfor x in sales:\n\n    if current_week_start <= x[\"ordinal\"] <= current_week_end:\n        p = x[\"product\"]\n        current_products[p] = (\n            current_products.get(p, 0) + x[\"revenue\"]\n        )\n\n    elif previous_week_start <= x[\"ordinal\"] <= previous_week_end:\n        p = x[\"product\"]\n        previous_products[p] = (\n            previous_products.get(p, 0) + x[\"revenue\"]\n        )\n\n\ndeclining_products = []\n\nfor product, previous_revenue in previous_products.items():\n\n    current_revenue = current_products.get(product, 0)\n\n    if current_revenue < previous_revenue:\n\n        decline = growth(current_revenue, previous_revenue)\n\n        declining_products.append({\n            \"product_id\": product,\n            \"previous_week_revenue\": round(previous_revenue, 2),\n            \"current_week_revenue\": round(current_revenue, 2),\n            \"revenue_change_pct\": decline\n        })\n\n\ndeclining_products = sorted(\n    declining_products,\n    key=lambda x: x[\"revenue_change_pct\"]\n)[:5]\n\n\n# ---------- FINAL REPORT ----------\n\nreport = {\n    \"report_type\": \"Sales Analysis\",\n    \"currency\": \"USD\",\n\n    \"data_quality\": {\n        \"total_rows\": len(rows),\n        \"valid_rows\": len(sales),\n        \"invalid_rows\": invalid_rows\n    },\n\n    \"overall_metrics\": {\n        \"total_revenue\": round(total_revenue, 2),\n        \"total_cost\": round(total_cost, 2),\n        \"gross_profit\": round(total_profit, 2),\n        \"profit_margin_pct\": round(profit_margin, 2),\n        \"total_orders\": total_orders,\n        \"units_sold\": units_sold,\n        \"average_order_value\": round(average_order_value, 2),\n        \"average_discount_pct\": round(average_discount, 2)\n    },\n\n    \"top_5_products\": top_products,\n\n    \"sales_by_channel\": channel_report,\n\n    \"weekly_comparison\": {\n        \"current_week\": {\n            \"start\": current_week_start,\n            \"end\": current_week_end,\n            \"revenue\": round(current_week[\"revenue\"], 2),\n            \"profit\": round(current_week[\"profit\"], 2),\n            \"orders\": current_week[\"orders\"],\n            \"units_sold\": current_week[\"units_sold\"]\n        },\n\n        \"previous_week\": {\n            \"start\": previous_week_start,\n            \"end\": previous_week_end,\n            \"revenue\": round(previous_week[\"revenue\"], 2),\n            \"profit\": round(previous_week[\"profit\"], 2),\n            \"orders\": previous_week[\"orders\"],\n            \"units_sold\": previous_week[\"units_sold\"]\n        },\n\n        \"revenue_growth_pct\": revenue_growth,\n        \"profit_growth_pct\": profit_growth,\n        \"orders_growth_pct\": orders_growth\n    },\n\n    \"declining_products\": declining_products\n}\n\n\nreturn [{\"json\": report}]\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -208,
+        -336
+      ],
+      "id": "5b940ef4-46eb-4eb9-b0a2-16e89f60eb56",
+      "name": "Code in Python"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ \"Analyze this sales data and generate the weekly report:\\n\\n\" + JSON.stringify($json) }}",
+        "options": {
+          "systemMessage": "### HTML FORMATTING REQUIREMENTS\n\nGenerate the final report as valid HTML, not Markdown.\n\n1. Use `<h2>` for main section headings and `<h3>` for subsections.\n2. Use `<p>` for paragraphs.\n3. Use `<strong>` for important metrics and values.\n4. Use `<ul>` and `<li>` for bullet points.\n5. Use HTML `<table>` elements for comparisons and product performance.\n6. Use table headers (`<th>`) and table rows (`<tr>`).\n7. Use inline CSS for styling because email clients may not support external stylesheets.\n\nDesign requirements:\n- Professional business report appearance.\n- Clear section separation.\n- Dark blue headings.\n- Light background for table headers.\n- Readable spacing and font sizes.\n- Highlight positive growth in green and negative growth in red.\n- Make tables easy to read.\n\nIMPORTANT:\n- Return HTML only.\n- Do not use Markdown syntax.\n- Do not wrap the HTML in Markdown code fences.\n- Do not include explanations outside the HTML report.\n- Preserve all calculated values exactly as supplied.\n- Format dates as readable calendar dates, not ordinal numbers."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -16,
+        -336
+      ],
+      "id": "24e4e2e8-d9ff-4fb8-a9d5-e1184d13805b",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        -112,
+        -144
+      ],
+      "id": "4fb490a4-4e91-44f3-b4ad-1a4cc17bdd3e",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "tRYhJACGnXxRqbjR",
+          "name": "Groq account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "webmasternatalia777@gmail.com",
+        "subject": "Weekly Sales Analysis Report",
+        "message": "={{ $json.output }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.3,
+      "position": [
+        288,
+        -336
+      ],
+      "id": "68710228-ae2a-4d1f-9cae-3001a8034f62",
+      "name": "Send a message",
+      "webhookId": "1f00537a-887d-4b8c-8826-4b36d659dd3d",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "8F7IAr8RLBLqzVC5",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Code in Python",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in Python": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "350c01f5-a4ba-4cf2-8998-ed160a79bcc7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4acd99cd125edc8fae95b76efaaf58713fed735780971f06bd051d0bda30242c"
+  },
+  "nodeGroups": [],
+  "id": "qeeW97tt6LAaHLaz",
+  "tags": []
+}
